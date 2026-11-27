@@ -7,78 +7,78 @@ import urllib.parse
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 from io import BytesIO
-def create_pdf(material_name, category, response_text, youtube_url):
+from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape
+
+def clean_pdf_text(text):
+    replacements = {
+        "’": "'",
+        "‘": "'",
+        "“": '"',
+        "”": '"',
+        "–": "-",
+        "—": "-",
+        "•": "-",
+        "…": "...",
+        "\u00a0": " "
+    }
+
+    text = str(text)
+
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    return text.encode("ascii", "ignore").decode("ascii")
+
+
+def create_pdf(material_name, category, response_text, youtube_url, eco_score):
     buffer = BytesIO()
-
     doc = SimpleDocTemplate(buffer)
-
     styles = getSampleStyleSheet()
-
     story = []
 
-    story.append(
-        Paragraph(
-            "<b>EcoCraft AI Report</b>",
-            styles["Title"]
-        )
-    )
+    story.append(Paragraph("<b>EcoCraft AI Report</b>", styles["Title"]))
+    story.append(Spacer(1, 20))
+
+    story.append(Paragraph(
+        f"<b>Detected Material:</b> {escape(clean_pdf_text(material_name))}",
+        styles["Normal"]
+    ))
+
+    story.append(Paragraph(
+        f"<b>Category:</b> {escape(clean_pdf_text(category))}",
+        styles["Normal"]
+    ))
+
+    story.append(Paragraph(
+        f"<b>Eco Impact Score:</b> {eco_score} / 10",
+        styles["Normal"]
+    ))
 
     story.append(Spacer(1, 20))
 
-    story.append(
-        Paragraph(
-            f"<b>Detected Material:</b> {material_name}",
-            styles["Normal"]
-        )
-    )
+    story.append(Paragraph("<b>AI Suggestions:</b>", styles["Heading2"]))
 
-    story.append(
-        Paragraph(
-            f"<b>Category:</b> {category}",
-            styles["Normal"]
-        )
-    )
+    safe_response = escape(clean_pdf_text(response_text))
+    safe_response = safe_response.replace("\n", "<br/>")
 
-    story.append(
-        Paragraph(
-            "<b>Eco Impact Score:</b> 9.2 / 10",
-            styles["Normal"]
-        )
-    )
+    story.append(Paragraph(safe_response, styles["Normal"]))
 
     story.append(Spacer(1, 20))
 
-    story.append(
-        Paragraph(
-            "<b>AI Suggestions:</b>",
-            styles["Heading2"]
-        )
-    )
+    safe_url = escape(clean_pdf_text(youtube_url))
 
-    story.append(
-        Paragraph(
-            response_text.replace("\n", "<br/>"),
-            styles["Normal"]
-        )
-    )
-
-    story.append(Spacer(1, 20))
-
-    story.append(
-        Paragraph(
-            f"<b>YouTube Tutorials:</b><br/>{youtube_url}",
-            styles["Normal"]
-        )
-    )
+    story.append(Paragraph(
+        f"<b>YouTube Tutorials:</b><br/>{safe_url}",
+        styles["Normal"]
+    ))
 
     doc.build(story)
 
     pdf = buffer.getvalue()
-
     buffer.close()
 
     return pdf
-
 # -----------------------------
 # Load Environment Variables
 # -----------------------------
@@ -255,69 +255,59 @@ Make the ideas practical, unique and eco-friendly.
                     eco_score = score
                     break
             # -----------------------------
-            # Display Results
-            # -----------------------------
-            st.success("✅ Analysis Complete!")
-
-            st.markdown("## ♻️ EcoCraft AI Suggestions")
-
-            st.markdown(
-                f"""
-<div style="
-padding:20px;
-border-radius:15px;
-background-color:#f0f2f6;
-color:black;
-">
-{response_text}
-</div>
-""",
-                unsafe_allow_html=True
-            )
-
-            # -----------------------------
-            # Eco Score
-            # -----------------------------
-            st.metric(
-                label="🌍 Eco Impact Score",
-                    value=f"{eco_score} / 10"
-
-            )
-
-            # -----------------------------
-            # Tutorial Section
-            # -----------------------------
-            st.markdown("## 🎥 Tutorial Videos")
-
+                       # Create YouTube URL
             youtube_url = (
                 "https://www.youtube.com/results?search_query="
-                + urllib.parse.quote(
-                    youtube_search_query
-                )
+                + urllib.parse.quote(youtube_search_query)
             )
+
+            # Save analysis in session state
+            st.session_state["analysis_result"] = {
+                "material_name": material_name,
+                "category": category,
+                "response_text": response_text,
+                "youtube_url": youtube_url,
+                "eco_score": eco_score
+            }
+
+        # Display saved results even after PDF download
+        if "analysis_result" in st.session_state:
+
+            result = st.session_state["analysis_result"]
+
+            st.success("Analysis Complete!")
+
+            st.markdown("## ♻️ EcoCraft AI Suggestions")
+            st.markdown(result["response_text"])
+
+            st.metric(
+                label="🌍 Eco Impact Score",
+                value=f'{result["eco_score"]} / 10'
+            )
+
+            st.markdown("## 🎥 Tutorial Videos")
 
             st.link_button(
                 "🎥 Watch Relevant Tutorials",
-                youtube_url
+                result["youtube_url"]
             )
 
             pdf = create_pdf(
-                material_name,
-                category,
-                response_text,
-                youtube_url
+                result["material_name"],
+                result["category"],
+                result["response_text"],
+                result["youtube_url"],
+                result["eco_score"]
             )
 
             st.download_button(
                 label="📄 Download Craft Guide as PDF",
                 data=pdf,
                 file_name="EcoCraft_Report.pdf",
-                mime="application/pdf"
+                mime="application/pdf",
+                key="download_craft_pdf"
             )
 
-            # -----------------------------
-            # Show Detected Material
-            # -----------------------------
             st.info(
-                f"Detected Material: {material_name}"
+                f'Detected Material: {result["material_name"]}'
             )
